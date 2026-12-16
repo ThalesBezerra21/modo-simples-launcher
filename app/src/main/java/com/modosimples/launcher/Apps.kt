@@ -14,6 +14,17 @@ data class AppEntry(val pkg: String, val label: String, val info: ResolveInfo) {
 
 object Apps {
 
+    /** Ordem alfabética do idioma do aparelho, ignorando acentos e maiúsculas ("Câmera" junto do "C"). */
+    private fun labelCollator() = java.text.Collator.getInstance(java.util.Locale.getDefault()).apply {
+        strength = java.text.Collator.PRIMARY
+    }
+
+    /** Texto sem acentos e em minúsculas, para a busca ("camera" encontra "Câmera"). */
+    fun normalize(s: String): String =
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase(java.util.Locale.getDefault())
+
     /** Todos os apps com ícone na gaveta, exceto este. */
     fun launchable(ctx: Context): List<AppEntry> {
         val pm = ctx.packageManager
@@ -22,7 +33,7 @@ object Apps {
             .filter { it.activityInfo.packageName != ctx.packageName }
             .distinctBy { it.activityInfo.packageName }
             .map { AppEntry(it.activityInfo.packageName, it.loadLabel(pm).toString(), it) }
-            .sortedBy { it.label.lowercase() }
+            .sortedWith(compareBy(labelCollator()) { it.label })
     }
 
     /** Apps permitidos, na ordem escolhida, ignorando os que foram desinstalados. */

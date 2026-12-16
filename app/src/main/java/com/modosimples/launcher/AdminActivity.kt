@@ -258,7 +258,8 @@ class AdminActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
             setPadding(0, dp(12), 0, dp(18))
-            addView(Ui.text(context, "${day.exits}", 56f, Ui.TEXT, bold = true).apply { includeFontPadding = false })
+            // Sem cortar padding da fonte: em fontes como a da Samsung os números são mais altos.
+            addView(Ui.text(context, "${day.exits}", 56f, Ui.TEXT, bold = true))
             addView(Ui.text(context,
                 if (day.exits == 1) "vez que o modo simples\nfoi desativado" else "vezes que o modo simples\nfoi desativado",
                 16f, Ui.MUTED).apply { setPadding(dp(14), 0, 0, dp(6)) })

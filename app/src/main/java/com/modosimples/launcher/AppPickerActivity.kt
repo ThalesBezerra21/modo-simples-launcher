@@ -7,7 +7,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -38,16 +42,44 @@ class AppPickerActivity : Activity() {
         root.addView(counter)
         updateCounter()
 
+        // Barra de pesquisa
+        val search = EditText(this).apply {
+            hint = "Buscar app"
+            setHintTextColor(Ui.MUTED)
+            setTextColor(Ui.TEXT)
+            textSize = 18f
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = Ui.rounded(this@AppPickerActivity, Ui.TILE, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+            compoundDrawablePadding = dp(10)
+            contentDescription = "Buscar app"
+        }
+        root.addView(search, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        val adapter = Adapter(apps)
         val list = ListView(this).apply {
             divider = null
-            adapter = Adapter(apps)
+            this.adapter = adapter
+            emptyView = null
             setOnItemClickListener { _, view, pos, _ ->
-                val pkg = apps[pos].pkg
+                val pkg = adapter.getItem(pos).pkg
                 if (!selected.remove(pkg)) selected.add(pkg)
                 (view as LinearLayout).findViewWithTag<CheckBox>("check").isChecked = pkg in selected
                 updateCounter()
             }
         }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                adapter.filter(s?.toString().orEmpty())
+                list.setSelection(0)
+            }
+        })
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(Ui.button(this, "Salvar", Ui.ACCENT) { save() }.apply { gravity = Gravity.CENTER })
         setContentView(root)
@@ -65,8 +97,17 @@ class AppPickerActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = save()
 
-    private inner class Adapter(val apps: List<AppEntry>) : BaseAdapter() {
+    private inner class Adapter(private val all: List<AppEntry>) : BaseAdapter() {
         private val icons = HashMap<String, Drawable>()
+        private val keys = all.associate { it.pkg to Apps.normalize(it.label) }
+        private var apps = all
+
+        fun filter(query: String) {
+            val q = Apps.normalize(query.trim())
+            apps = if (q.isEmpty()) all else all.filter { keys[it.pkg]!!.contains(q) }
+            notifyDataSetChanged()
+        }
+
         override fun getCount() = apps.size
         override fun getItem(position: Int) = apps[position]
         override fun getItemId(position: Int) = position.toLong()
