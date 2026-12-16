@@ -5,9 +5,14 @@ cadeado 🔒 no canto e digite o PIN. Assim você volta ao celular normal.
 
 ## APK pronto
 
-Um APK de debug já compilado está em [`apk/modo-simples-debug.apk`](apk/modo-simples-debug.apk).
-Instale com `adb install -r apk/modo-simples-debug.apk` ou copie para o celular e abra
-(é preciso permitir "instalar apps desconhecidos").
+Na pasta [`apk/`](apk/) há dois APKs já compilados:
+
+- [`modo-simples-release.apk`](apk/modo-simples-release.apk): versão de produção, assinada com a chave de release (use esta).
+- [`modo-simples-debug.apk`](apk/modo-simples-debug.apk): versão de debug.
+
+Instale com `adb install -r apk/modo-simples-release.apk` ou copie para o celular e abra
+(é preciso permitir "instalar apps desconhecidos"). As duas versões têm assinaturas diferentes:
+para trocar de uma para a outra, desinstale a anterior antes.
 
 ## Compilar e instalar
 
