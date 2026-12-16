@@ -3,6 +3,12 @@
 Tela inicial com poucos apps grandes, escolhidos por você. Para sair, toque e segure o
 cadeado 🔒 no canto e digite o PIN. Assim você volta ao celular normal.
 
+## APK pronto
+
+Um APK de debug já compilado está em [`apk/modo-simples-debug.apk`](apk/modo-simples-debug.apk).
+Instale com `adb install -r apk/modo-simples-debug.apk` ou copie para o celular e abra
+(é preciso permitir "instalar apps desconhecidos").
+
 ## Compilar e instalar
 
 ```bash
