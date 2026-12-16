@@ -3,6 +3,28 @@
 Tela inicial com poucos apps grandes, escolhidos por você. Para sair, toque e segure o
 cadeado 🔒 no canto e digite o PIN. Assim você volta ao celular normal.
 
+## Telas
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-medio.png" width="200"><br>Tela simples: ícones médios</td>
+    <td align="center"><img src="docs/screenshots/home-pequeno.png" width="200"><br>Ícones pequenos, estilo vidro</td>
+    <td align="center"><img src="docs/screenshots/home-grande.png" width="200"><br>Ícones grandes em lista, estilo escuro</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/configuracoes.png" width="200"><br>Configurações com o resumo do dia</td>
+    <td align="center"><img src="docs/screenshots/aparencia.png" width="200"><br>Aparência com prévia</td>
+    <td align="center"><img src="docs/screenshots/apps.png" width="200"><br>Escolha dos apps</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/pin.png" width="200"><br>PIN para sair do modo simples</td>
+    <td></td>
+    <td></td>
+  </tr>
+</table>
+
+Os apps mostrados nas imagens são exemplos.
+
 ## APK pronto
 
 Na pasta [`apk/`](apk/) há dois APKs já compilados:
