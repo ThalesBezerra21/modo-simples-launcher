@@ -23,7 +23,6 @@ class OrderActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        if (!prefs.unlocked) { finish(); return }
         apps = Apps.allowed(this, prefs.allowedApps).toMutableList()
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

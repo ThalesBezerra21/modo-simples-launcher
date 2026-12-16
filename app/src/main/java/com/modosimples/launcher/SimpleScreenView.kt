@@ -34,6 +34,7 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
     private val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val icons = HashMap<String, Drawable>()
     val actionButton = ImageView(ctx)
+    val settingsButton = ImageView(ctx)
     val emptyText = TextView(ctx)
 
     init {
@@ -70,14 +71,20 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
         })
         header.addView(clockCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        actionButton.apply {
-            background = GradientDrawable().apply {
+        for (b in listOf(settingsButton, actionButton)) {
+            b.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.argb(55, 255, 255, 255))
             }
-            setPadding(dp(13), dp(13), dp(13), dp(13))
-            isClickable = true
+            b.setPadding(dp(13), dp(13), dp(13), dp(13))
+            b.isClickable = true
         }
+        settingsButton.setImageResource(R.drawable.ic_settings)
+        settingsButton.contentDescription = "Configurações"
+        settingsButton.alpha = 0.75f
+        header.addView(settingsButton, LinearLayout.LayoutParams(dp(50), dp(50)).apply {
+            topMargin = dp(10); marginEnd = dp(12)
+        })
         header.addView(actionButton, LinearLayout.LayoutParams(dp(50), dp(50)).apply { topMargin = dp(10) })
         content.addView(header)
 
@@ -120,9 +127,13 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
                     setMargins(gap, gap, gap, gap)
                 })
             }
-            // Completa a última linha para os blocos manterem a largura.
+            // Completa a última linha para os blocos manterem a largura. O espaço precisa ser
+            // MATCH_PARENT também: se algum filho tiver altura fixa, o LinearLayout ignora a
+            // altura dos filhos MATCH_PARENT e os blocos ficam com altura zero.
             repeat(cols - rowApps.size) {
-                row.addView(Space(context), LinearLayout.LayoutParams(0, 0, 1f).apply { setMargins(gap, gap, gap, gap) })
+                row.addView(Space(context), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(gap, gap, gap, gap)
+                })
             }
             grid.addView(row)
         }

@@ -70,8 +70,11 @@ class HomeActivity : Activity() {
             }
         }
 
+        screen.settingsButton.visibility = View.VISIBLE
+        screen.settingsButton.setOnClickListener { startActivity(Intent(this, AdminActivity::class.java)) }
+
         screen.emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
-        screen.emptyText.text = "Nenhum app selecionado.\nToque e segure o cadeado para configurar."
+        screen.emptyText.text = "Nenhum app selecionado.\nToque na engrenagem para configurar."
         screen.showApps(apps, prefs.iconSize, prefs.tileStyle) { Apps.launch(this, it.pkg) }
     }
 
@@ -88,6 +91,7 @@ class HomeActivity : Activity() {
         }
 
         // Sem launcher alternativo: lista de todos os apps.
+        screen.settingsButton.visibility = View.GONE
         screen.actionButton.apply {
             setImageResource(R.drawable.ic_settings)
             alpha = 1f
@@ -109,7 +113,10 @@ class HomeActivity : Activity() {
                 prefs.unlocked = true
                 startActivity(Intent(this, AdminActivity::class.java))
             }
-            REQ_UNLOCK -> prefs.unlocked = true // onResume cuida do resto
+            REQ_UNLOCK -> {
+                Stats.countExit(this)
+                prefs.unlocked = true // onResume cuida do resto
+            }
         }
     }
 

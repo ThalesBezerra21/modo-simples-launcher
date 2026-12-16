@@ -8,6 +8,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 class Prefs(ctx: Context) {
+    private val app = ctx.applicationContext
     private val sp = ctx.applicationContext.getSharedPreferences("modo_simples", Context.MODE_PRIVATE)
 
     /** Pacotes exibidos no modo simples, na ordem em que aparecem. */
@@ -19,7 +20,19 @@ class Prefs(ctx: Context) {
     var unlocked: Boolean
         get() = sp.getBoolean(KEY_UNLOCKED, false)
         set(v) {
-            sp.edit().putBoolean(KEY_UNLOCKED, v).commit()
+            val old = unlocked
+            if (old == v) return
+            // Fecha o período do modo anterior nas estatísticas do dia.
+            val now = System.currentTimeMillis()
+            Stats.addTime(app, normal = old, from = modeSince, to = now)
+            sp.edit().putBoolean(KEY_UNLOCKED, v).putLong(KEY_MODE_SINCE, now).commit()
+        }
+
+    /** Desde quando o modo atual está ativo. */
+    val modeSince: Long
+        get() {
+            if (!sp.contains(KEY_MODE_SINCE)) sp.edit().putLong(KEY_MODE_SINCE, System.currentTimeMillis()).commit()
+            return sp.getLong(KEY_MODE_SINCE, 0)
         }
 
     /** Componente (pacote/classe) do launcher usado no modo normal, ou null para a lista própria. */
@@ -93,6 +106,7 @@ class Prefs(ctx: Context) {
     companion object {
         private const val KEY_APPS = "allowed_apps"
         private const val KEY_UNLOCKED = "unlocked"
+        private const val KEY_MODE_SINCE = "mode_since"
         private const val KEY_NORMAL_LAUNCHER = "normal_launcher"
         private const val KEY_WALLPAPER = "wallpaper"
         private const val KEY_ICON_SIZE = "icon_size"

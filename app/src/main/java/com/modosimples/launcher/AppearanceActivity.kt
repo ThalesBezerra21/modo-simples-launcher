@@ -34,7 +34,6 @@ class AppearanceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        if (!prefs.unlocked) { finish(); return }
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.padForSystemBars(dp(20), dp(20), dp(20), dp(32))
@@ -47,7 +46,7 @@ class AppearanceActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (prefs.unlocked) build()
+        build()
     }
 
     private fun build() {
@@ -222,6 +221,10 @@ class AppearanceActivity : Activity() {
     }
 
     private fun pickImage() {
+        if (Kiosk.isActive(this)) {
+            Toast.makeText(this, "Para escolher uma foto, saia do modo simples", Toast.LENGTH_LONG).show()
+            return
+        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("image/*")

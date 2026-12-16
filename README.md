@@ -21,9 +21,20 @@ Em **Aparência** você escolhe o fundo (fundos prontos ou uma foto), o tamanho 
 (pequeno com 3 por linha, médio com 2, ou grande em lista), o estilo dos blocos (cores do app,
 vidro ou escuro) e a ordem dos apps. Uma prévia mostra o resultado na hora.
 
+A engrenagem ⚙ na tela simples abre as configurações. Com o modo simples ativo, a aparência
+pode ser mudada livremente; as mudanças importantes (apps mostrados, launcher do modo normal,
+PIN, volta automática, sair do modo simples) pedem o PIN e aparecem marcadas com 🔒.
+
+No topo das configurações fica o resumo do dia: quantas vezes o modo simples foi desativado
+e quanto tempo o aparelho passou em cada modo (tempo de relógio, contando a tela desligada).
+
 No modo normal fica uma notificação "Toque para voltar ao modo simples", e o app
 também volta sozinho ao modo simples quando a tela desliga (dá para desligar isso nas configurações).
 O ícone "Modo Simples" na gaveta abre as configurações.
+
+> **Atenção ao atualizar:** reinstalar ou atualizar o app faz o Android voltar ao launcher
+> anterior. Sem o bloqueio total, defina o Modo Simples como launcher padrão de novo depois
+> de atualizar. Com o bloqueio total ativo, o app faz isso sozinho.
 
 ## Bloqueio total (recomendado)
 
@@ -53,4 +64,6 @@ Para desinstalar o app depois, use **Desativar bloqueio total** nas configuraç�
 | `Look.kt` | Fundos, cor de cada app e desenho dos blocos |
 | `Kiosk.kt` | Lock Task Mode (bloqueio total) |
 | `NormalModeService.kt` | Notificação e volta automática ao modo simples quando a tela desliga |
+| `Stats.kt` | Estatísticas do dia (saídas e tempo em cada modo) |
+| `UpdateReceiver.kt` | Após atualizar o app, restaura a tela inicial (com bloqueio total) |
 | `Prefs.kt` | Preferências; PIN guardado como hash PBKDF2 com salt |

@@ -24,6 +24,20 @@ object Kiosk {
 
     fun isOwner(ctx: Context) = dpm(ctx).isDeviceOwnerApp(ctx.packageName)
 
+    /** Garante que este app continue sendo o launcher padrão (só como Device Owner). */
+    fun pinAsHome(ctx: Context) {
+        if (!isOwner(ctx)) return
+        val home = IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
+        val admin = AdminReceiver.component(ctx)
+        // Limpa antes: se a mesma regra já estiver registrada, o Android a ignora,
+        // mesmo quando uma atualização do app apagou a escolha de launcher.
+        dpm(ctx).clearPackagePersistentPreferredActivities(admin, ctx.packageName)
+        dpm(ctx).addPersistentPreferredActivity(admin, home, ComponentName(ctx, HomeActivity::class.java))
+    }
+
     fun enter(a: Activity, prefs: Prefs) {
         if (!isOwner(a)) return
         val dpm = dpm(a)
@@ -45,18 +59,17 @@ object Kiosk {
             )
         }
 
-        // Garante que este app continue sendo o launcher padrão.
-        val home = IntentFilter(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
-        dpm.addPersistentPreferredActivity(admin, home, ComponentName(a, HomeActivity::class.java))
+        pinAsHome(a)
 
         val am = a.getSystemService(ActivityManager::class.java)
         if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
             try { a.startLockTask() } catch (_: Exception) { }
         }
     }
+
+    /** true quando o bloqueio total está segurando a tela (só apps permitidos abrem). */
+    fun isActive(ctx: Context) =
+        ctx.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
 
     fun exit(a: Activity) {
         val am = a.getSystemService(ActivityManager::class.java)

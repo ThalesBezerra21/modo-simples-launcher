@@ -79,6 +79,15 @@
                 android:value="Detecta o desligamento da tela para reativar o modo simples do launcher" />
         </service>
 
+        <!-- Depois de uma atualização, restaura o app como tela inicial (com bloqueio total) -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Necessário para o "bloqueio total" (lock task mode via device owner) -->
         <receiver
             android:name=".AdminReceiver"

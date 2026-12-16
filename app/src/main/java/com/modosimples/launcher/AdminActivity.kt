@@ -2,54 +2,100 @@ package com.modosimples.launcher
 
 import android.Manifest
 import android.app.Activity
-import android.app.admin.DevicePolicyManager
-import android.content.pm.PackageManager
-import android.os.Build
 import android.app.AlertDialog
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.format.DateFormat
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import com.modosimples.launcher.Ui.dp
 import com.modosimples.launcher.Ui.padForSystemBars
+import java.util.Date
 
-/** Configurações (só acessível no modo normal, ou após digitar o PIN). */
+/**
+ * Configurações. Abrem em qualquer modo. Com o modo simples ativo, as mudanças
+ * importantes (apps, PIN, launcher, sair do modo simples…) pedem o PIN; a aparência não.
+ */
 class AdminActivity : Activity() {
 
     private lateinit var prefs: Prefs
+    private lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
-    private var authorized = false
+
+    /** PIN já digitado nesta visita às configurações. */
+    private var pinOk = false
+    private var pendingAction: (() -> Unit)? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshStats = object : Runnable {
+        override fun run() {
+            statsCard?.let { old ->
+                val idx = content.indexOfChild(old)
+                if (idx >= 0) {
+                    content.removeViewAt(idx)
+                    content.addView(buildStatsCard(), idx)
+                }
+            }
+            handler.postDelayed(this, 30_000)
+        }
+    }
+    private var statsCard: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        if (!prefs.hasPin()) {
+            // Ainda não configurado: a HomeActivity cuida da criação do PIN.
+            startActivity(Intent(this, HomeActivity::class.java)); finish(); return
         }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.padForSystemBars(dp(20), dp(20), dp(20), dp(32))
-        setContentView(ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             setBackgroundColor(Ui.BG)
             addView(content)
-        })
-
-        when {
-            !prefs.hasPin() -> {
-                // Ainda não configurado: a HomeActivity cuida da criação do PIN.
-                startActivity(Intent(this, HomeActivity::class.java)); finish()
-            }
-            prefs.unlocked -> authorized = true.also { askNotificationPermission() }
-            else -> @Suppress("DEPRECATION") startActivityForResult(PinActivity.verify(this), REQ_PIN)
         }
+        setContentView(scroll)
+        if (prefs.unlocked) askNotificationPermission()
     }
 
     override fun onResume() {
         super.onResume()
-        if (authorized) build()
+        build()
+        handler.postDelayed(refreshStats, 30_000)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refreshStats)
+        super.onPause()
+    }
+
+    private val locked get() = !prefs.unlocked
+
+    /** Executa a ação; no modo simples pede o PIN antes (uma vez por visita). */
+    private fun protectedAction(action: () -> Unit) {
+        if (!locked || pinOk) {
+            action()
+        } else {
+            pendingAction = action
+            @Suppress("DEPRECATION")
+            startActivityForResult(PinActivity.verify(this), REQ_PIN)
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -57,48 +103,68 @@ class AdminActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
-            REQ_PIN -> if (resultCode == RESULT_OK) {
-                authorized = true
-                prefs.unlocked = true
-                askNotificationPermission()
-            } else finish()
+            REQ_PIN -> {
+                val action = pendingAction
+                pendingAction = null
+                if (resultCode == RESULT_OK) {
+                    pinOk = true
+                    action?.invoke()
+                }
+            }
             REQ_NEW_PIN -> if (resultCode == RESULT_OK)
                 Toast.makeText(this, "PIN alterado", Toast.LENGTH_SHORT).show()
         }
     }
 
+    // ---------- Tela ----------
+
     private fun build() {
+        val y = scroll.scrollY
         content.removeAllViews()
+
         content.addView(Ui.text(this, "Modo Simples", 30f, bold = true))
-        content.addView(Ui.text(this,
-            "Escolha os apps que aparecem no modo simples. Para sair dele, toque e segure o cadeado e digite o PIN.",
-            16f, Ui.MUTED).apply { setPadding(0, dp(6), 0, dp(12)) })
+        content.addView(statusLine())
 
-        content.addView(Ui.button(this, "▶  Ativar modo simples agora", Ui.ACCENT) { activateSimpleMode() })
+        statsCard = buildStatsCard()
+        content.addView(statsCard)
 
-        section("Configuração")
+        if (locked) {
+            content.addView(Ui.button(this, "Sair do modo simples", Ui.ACCENT) { exitSimpleMode() }
+                .withLock())
+        } else {
+            content.addView(Ui.button(this, "▶  Ativar modo simples agora", Ui.ACCENT) { activateSimpleMode() })
+        }
+
+        section("Tela simples")
         val n = prefs.allowedApps.size
-        content.addView(Ui.button(this, "Apps do modo simples  ·  $n selecionado${if (n == 1) "" else "s"}") {
-            startActivity(Intent(this, AppPickerActivity::class.java))
-        })
+        content.addView(Ui.button(this, "Apps mostrados  ·  $n selecionado${if (n == 1) "" else "s"}") {
+            protectedAction { startActivity(Intent(this, AppPickerActivity::class.java)) }
+        }.withLock())
         content.addView(Ui.button(this, "Aparência: fundo, tamanho e ordem dos ícones") {
             startActivity(Intent(this, AppearanceActivity::class.java))
         })
+
+        section("Modo normal e segurança")
         content.addView(Ui.button(this, "Launcher do modo normal  ·  ${normalLauncherLabel()}") {
-            chooseNormalLauncher()
-        })
+            protectedAction { chooseNormalLauncher() }
+        }.withLock())
         content.addView(CheckBox(this).apply {
-            text = "Voltar ao modo simples quando a tela desligar"
+            text = "Voltar ao modo simples quando a tela desligar" + if (locked && !pinOk) "  🔒" else ""
             setTextColor(Ui.TEXT)
             textSize = 17f
             isChecked = prefs.autoLockOnScreenOff
             setPadding(dp(8), dp(16), 0, dp(16))
-            setOnCheckedChangeListener { _, checked -> prefs.autoLockOnScreenOff = checked }
+            setOnClickListener {
+                isChecked = prefs.autoLockOnScreenOff // só muda depois do PIN
+                protectedAction { prefs.autoLockOnScreenOff = !prefs.autoLockOnScreenOff; build() }
+            }
         })
         content.addView(Ui.button(this, "Alterar PIN") {
-            @Suppress("DEPRECATION")
-            startActivityForResult(PinActivity.create(this), REQ_NEW_PIN)
-        })
+            protectedAction {
+                @Suppress("DEPRECATION")
+                startActivityForResult(PinActivity.create(this), REQ_NEW_PIN)
+            }
+        }.withLock())
 
         section("Launcher padrão")
         if (Apps.isDefaultHome(this)) {
@@ -108,8 +174,8 @@ class AdminActivity : Activity() {
                 "⚠ Este app ainda não é o launcher padrão. Sem isso o botão Home não leva ao modo simples.",
                 16f, Ui.DANGER))
             content.addView(Ui.button(this, "Definir como launcher padrão") {
-                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-            })
+                protectedAction { openOutside(Intent(Settings.ACTION_HOME_SETTINGS)) }
+            }.withLock())
         }
 
         section("Bloqueio total")
@@ -118,7 +184,9 @@ class AdminActivity : Activity() {
                 "✓ Ativo. No modo simples, a barra de notificações, a tela de apps recentes e " +
                     "a troca de launcher ficam bloqueadas; só os apps escolhidos (e o telefone) podem ser abertos.",
                 16f, Ui.MUTED))
-            content.addView(Ui.button(this, "Desativar bloqueio total", Ui.TILE) { confirmRemoveOwner() })
+            content.addView(Ui.button(this, "Desativar bloqueio total", Ui.TILE) {
+                protectedAction { confirmRemoveOwner() }
+            }.withLock())
         } else {
             content.addView(Ui.text(this,
                 "Inativo. Sem ele, alguém pode sair do modo simples pela barra de notificações " +
@@ -137,6 +205,142 @@ class AdminActivity : Activity() {
                     ).apply { topMargin = dp(10) }
                 })
         }
+
+        if (locked && !pinOk) {
+            content.addView(Ui.text(this, "🔒 = pede o PIN enquanto o modo simples estiver ativo.", 14f, Ui.MUTED)
+                .apply { setPadding(dp(4), dp(24), 0, 0) })
+        }
+
+        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    /** Marca o botão com 🔒 quando ele vai pedir o PIN. */
+    private fun Button.withLock(): Button {
+        if (locked && !pinOk) text = "$text  🔒"
+        return this
+    }
+
+    private fun statusLine(): View {
+        val since = DateFormat.getTimeFormat(this).format(Date(prefs.modeSince))
+        val label = if (locked) "Modo simples ativo" else "Modo normal ativo"
+        val color = if (locked) SIMPLE_COLOR else NORMAL_COLOR
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(4))
+            addView(View(context).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) })
+            addView(Ui.text(context, "$label desde $since", 16f, Ui.MUTED))
+        }
+    }
+
+    /** Cartão em destaque com os números de hoje. */
+    private fun buildStatsCard(): View {
+        val day = Stats.today(this, prefs)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(32, 38, 56), Color.rgb(22, 24, 32))
+            ).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.argb(40, 255, 255, 255))
+            }
+            setPadding(dp(22), dp(20), dp(22), dp(22))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(16); bottomMargin = dp(6) }
+        }
+        card.addView(Ui.text(this, "HOJE", 13f, Ui.MUTED, bold = true))
+
+        // Saídas do modo simples
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(0, dp(12), 0, dp(18))
+            addView(Ui.text(context, "${day.exits}", 56f, Ui.TEXT, bold = true).apply { includeFontPadding = false })
+            addView(Ui.text(context,
+                if (day.exits == 1) "vez que o modo simples\nfoi desativado" else "vezes que o modo simples\nfoi desativado",
+                16f, Ui.MUTED).apply { setPadding(dp(14), 0, 0, dp(6)) })
+        })
+
+        // Barra de proporção
+        val total = (day.simpleMs + day.normalMs).coerceAtLeast(1)
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(Color.argb(30, 255, 255, 255)) }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            if (day.simpleMs > 0) addView(View(context).apply { setBackgroundColor(SIMPLE_COLOR) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, day.simpleMs.toFloat() / total))
+            if (day.normalMs > 0) addView(View(context).apply { setBackgroundColor(NORMAL_COLOR) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, day.normalMs.toFloat() / total))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)))
+
+        // Tempos
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+            addView(timeColumn("Modo simples", day.simpleMs, SIMPLE_COLOR),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(timeColumn("Modo normal", day.normalMs, NORMAL_COLOR),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        card.contentDescription = "Hoje: o modo simples foi desativado ${day.exits} vezes. " +
+            "Tempo no modo simples: ${Stats.formatDuration(day.simpleMs)}. " +
+            "Tempo no modo normal: ${Stats.formatDuration(day.normalMs)}."
+        return card
+    }
+
+    private fun timeColumn(label: String, ms: Long, color: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(View(context).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
+            addView(Ui.text(context, label, 15f, Ui.MUTED))
+        })
+        addView(Ui.text(context, Stats.formatDuration(ms), 22f, Ui.TEXT, bold = true).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
+
+    private fun section(title: String) {
+        content.addView(Ui.text(this, title.uppercase(), 13f, Ui.MUTED, bold = true).apply {
+            setPadding(dp(4), dp(28), 0, 0)
+        })
+    }
+
+    // ---------- Ações ----------
+
+    private fun activateSimpleMode() {
+        if (prefs.allowedApps.isEmpty()) {
+            Toast.makeText(this, "Escolha pelo menos um app primeiro", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, AppPickerActivity::class.java))
+            return
+        }
+        prefs.unlocked = false
+        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
+    private fun exitSimpleMode() = protectedAction {
+        Stats.countExit(this)
+        prefs.unlocked = true
+        // A HomeActivity encerra o bloqueio total e abre o modo normal.
+        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
+    /** Abre outro app; com o bloqueio total ativo isso não é permitido. */
+    private fun openOutside(intent: Intent) {
+        if (Kiosk.isActive(this)) {
+            Toast.makeText(this, "Disponível no modo normal", Toast.LENGTH_LONG).show()
+        } else {
+            startActivity(intent)
+        }
     }
 
     /** A notificação "Voltar ao modo simples" precisa dessa permissão no Android 13+. */
@@ -152,23 +356,6 @@ class AdminActivity : Activity() {
         } else {
             requestPermissions(arrayOf(perm), 0)
         }
-    }
-
-    private fun section(title: String) {
-        content.addView(Ui.text(this, title.uppercase(), 13f, Ui.MUTED, bold = true).apply {
-            setPadding(dp(4), dp(28), 0, 0)
-        })
-    }
-
-    private fun activateSimpleMode() {
-        if (prefs.allowedApps.isEmpty()) {
-            Toast.makeText(this, "Escolha pelo menos um app primeiro", Toast.LENGTH_LONG).show()
-            startActivity(Intent(this, AppPickerActivity::class.java))
-            return
-        }
-        prefs.unlocked = false
-        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
     }
 
     private fun normalLauncherLabel(): String {
@@ -205,5 +392,7 @@ class AdminActivity : Activity() {
     companion object {
         private const val REQ_PIN = 1
         private const val REQ_NEW_PIN = 2
+        private val SIMPLE_COLOR = Color.rgb(76, 141, 255)
+        private val NORMAL_COLOR = Color.rgb(255, 159, 10)
     }
 }
