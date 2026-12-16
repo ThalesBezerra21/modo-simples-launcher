@@ -1,0 +1,56 @@
+# Modo Simples — launcher Android estilo "Acesso Assistido"
+
+Tela inicial com poucos apps grandes, escolhidos por você. Para sair, toque e segure o
+cadeado 🔒 no canto e digite o PIN. Assim você volta ao celular normal.
+
+## Compilar e instalar
+
+```bash
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Na primeira abertura o app pede um PIN e mostra as configurações. Depois:
+
+1. **Apps do modo simples**: marque os apps que vão aparecer.
+2. **Launcher do modo normal**: escolha o launcher original (ex.: Pixel Launcher, One UI Home).
+3. **Definir como launcher padrão**: escolha "Modo Simples" como app de tela inicial.
+4. **Ativar modo simples agora**.
+
+Em **Aparência** você escolhe o fundo (fundos prontos ou uma foto), o tamanho dos ícones
+(pequeno com 3 por linha, médio com 2, ou grande em lista), o estilo dos blocos (cores do app,
+vidro ou escuro) e a ordem dos apps. Uma prévia mostra o resultado na hora.
+
+No modo normal fica uma notificação "Toque para voltar ao modo simples", e o app
+também volta sozinho ao modo simples quando a tela desliga (dá para desligar isso nas configurações).
+O ícone "Modo Simples" na gaveta abre as configurações.
+
+## Bloqueio total (recomendado)
+
+Sem isso, alguém pode sair do modo simples pela barra de notificações ou pelos apps recentes.
+Com o app como *Device Owner*, ele usa o Lock Task Mode do Android: barra de notificações,
+recentes e troca de launcher ficam bloqueados, e só os apps escolhidos (e o discador) abrem.
+
+```bash
+adb shell dpm set-device-owner com.modosimples.launcher/.AdminReceiver
+```
+
+Antes, remova as contas do aparelho (Configurações → Contas) e adicione-as de novo depois.
+O Android só aceita esse comando quando o aparelho não tem contas.
+Para desinstalar o app depois, use **Desativar bloqueio total** nas configurações.
+
+## Estrutura
+
+| Arquivo | Função |
+|---|---|
+| `HomeActivity.kt` | Tela inicial: grade simples ou encaminhamento ao modo normal |
+| `PinActivity.kt` | Teclado de PIN (criar/verificar). Depois de 5 erros, espera cada vez maior |
+| `AdminActivity.kt` | Configurações |
+| `AppPickerActivity.kt` | Escolha dos apps |
+| `AppearanceActivity.kt` | Fundo, tamanho e estilo, com prévia |
+| `OrderActivity.kt` | Ordem dos apps |
+| `SimpleScreenView.kt` | A tela simples (usada na tela inicial e na prévia) |
+| `Look.kt` | Fundos, cor de cada app e desenho dos blocos |
+| `Kiosk.kt` | Lock Task Mode (bloqueio total) |
+| `NormalModeService.kt` | Notificação e volta automática ao modo simples quando a tela desliga |
+| `Prefs.kt` | Preferências; PIN guardado como hash PBKDF2 com salt |

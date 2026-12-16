@@ -1,0 +1,107 @@
+package com.modosimples.launcher
+
+import android.content.Context
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+class Prefs(ctx: Context) {
+    private val sp = ctx.applicationContext.getSharedPreferences("modo_simples", Context.MODE_PRIVATE)
+
+    /** Pacotes exibidos no modo simples, na ordem em que aparecem. */
+    var allowedApps: List<String>
+        get() = sp.getString(KEY_APPS, "")!!.split(',').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString(KEY_APPS, v.joinToString(",")).apply()
+
+    /** true = modo normal liberado; false = modo simples. */
+    var unlocked: Boolean
+        get() = sp.getBoolean(KEY_UNLOCKED, false)
+        set(v) {
+            sp.edit().putBoolean(KEY_UNLOCKED, v).commit()
+        }
+
+    /** Componente (pacote/classe) do launcher usado no modo normal, ou null para a lista própria. */
+    var normalLauncher: String?
+        get() = sp.getString(KEY_NORMAL_LAUNCHER, null)
+        set(v) = sp.edit().putString(KEY_NORMAL_LAUNCHER, v).apply()
+
+    var autoLockOnScreenOff: Boolean
+        get() = sp.getBoolean(KEY_AUTOLOCK, true)
+        set(v) = sp.edit().putBoolean(KEY_AUTOLOCK, v).apply()
+
+    // ---------- Aparência ----------
+
+    /** "preset:N" (fundo pronto) ou "image" (foto escolhida). */
+    var wallpaper: String
+        get() = sp.getString(KEY_WALLPAPER, "preset:1")!!
+        set(v) = sp.edit().putString(KEY_WALLPAPER, v).apply()
+
+    /** 0 = pequeno (3 por linha), 1 = médio (2 por linha), 2 = grande (lista). */
+    var iconSize: Int
+        get() = sp.getInt(KEY_ICON_SIZE, 1)
+        set(v) = sp.edit().putInt(KEY_ICON_SIZE, v).apply()
+
+    /** 0 = cores do app, 1 = vidro, 2 = escuro. */
+    var tileStyle: Int
+        get() = sp.getInt(KEY_TILE_STYLE, 0)
+        set(v) = sp.edit().putInt(KEY_TILE_STYLE, v).apply()
+
+    // ---------- PIN ----------
+
+    fun hasPin() = sp.contains(KEY_PIN_HASH)
+
+    fun setPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        sp.edit()
+            .putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString(KEY_PIN_HASH, hash(pin, salt))
+            .commit()
+    }
+
+    fun checkPin(pin: String): Boolean {
+        val salt = Base64.decode(sp.getString(KEY_PIN_SALT, null) ?: return false, Base64.NO_WRAP)
+        val expected = sp.getString(KEY_PIN_HASH, null) ?: return false
+        return MessageDigest.isEqual(hash(pin, salt).toByteArray(), expected.toByteArray())
+    }
+
+    private fun hash(pin: String, salt: ByteArray): String {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 20_000, 256)
+        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        return Base64.encodeToString(key, Base64.NO_WRAP)
+    }
+
+    // ---------- Proteção contra tentativas repetidas ----------
+
+    /** Milissegundos restantes de bloqueio após muitas tentativas erradas (0 = liberado). */
+    fun lockoutRemainingMs(): Long =
+        (sp.getLong(KEY_LOCKOUT_UNTIL, 0) - System.currentTimeMillis()).coerceAtLeast(0)
+
+    fun registerFailure() {
+        val n = sp.getInt(KEY_FAILS, 0) + 1
+        val edit = sp.edit().putInt(KEY_FAILS, n)
+        if (n >= MAX_FREE_ATTEMPTS) {
+            val wait = (30_000L shl (n - MAX_FREE_ATTEMPTS).coerceAtMost(5)).coerceAtMost(15 * 60_000L)
+            edit.putLong(KEY_LOCKOUT_UNTIL, System.currentTimeMillis() + wait)
+        }
+        edit.apply()
+    }
+
+    fun resetFailures() = sp.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCKOUT_UNTIL, 0).apply()
+
+    companion object {
+        private const val KEY_APPS = "allowed_apps"
+        private const val KEY_UNLOCKED = "unlocked"
+        private const val KEY_NORMAL_LAUNCHER = "normal_launcher"
+        private const val KEY_WALLPAPER = "wallpaper"
+        private const val KEY_ICON_SIZE = "icon_size"
+        private const val KEY_TILE_STYLE = "tile_style"
+        private const val KEY_AUTOLOCK = "autolock_screen_off"
+        private const val KEY_PIN_HASH = "pin_hash"
+        private const val KEY_PIN_SALT = "pin_salt"
+        private const val KEY_FAILS = "failed_attempts"
+        private const val KEY_LOCKOUT_UNTIL = "lockout_until"
+        private const val MAX_FREE_ATTEMPTS = 5
+    }
+}
