@@ -206,7 +206,6 @@ class HomeActivity : Activity() {
     private fun showAppMenu(app: AppEntry) {
         menu?.dismiss()
         val simple = !prefs.unlocked
-        val lock = if (simple) "  🔒" else ""
         val dialog = Dialog(this)
 
         val box = LinearLayout(this).apply {
@@ -227,15 +226,18 @@ class HomeActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(header)
 
-        fun item(text: String, color: Int = Ui.TILE, action: () -> Unit) =
-            box.addView(Ui.button(this, text, color) { dialog.dismiss(); action() })
+        /** [locked]: pede o PIN no modo simples (mostra o cadeado pequeno). */
+        fun item(text: String, color: Int = Ui.TILE, locked: Boolean = false, action: () -> Unit) =
+            box.addView(Ui.button(this, text, color) { dialog.dismiss(); action() }.apply {
+                if (locked && simple) Ui.markLocked(this)
+            })
 
         item("Abrir") { Apps.launch(this, app) }
-        item("Informações do app$lock") {
+        item("Informações do app", locked = true) {
             withPin(simple) { openExternal(Apps.appInfoIntent(app)) { Apps.openAppInfo(this, app) } }
         }
         if (Apps.canUninstall(app)) {
-            item("Desinstalar$lock", Color.rgb(90, 28, 26)) {
+            item("Desinstalar", Color.rgb(90, 28, 26), locked = true) {
                 withPin(simple) {
                     val intent = Apps.uninstallIntent(app)
                     openExternal(intent) { startActivity(intent) }
@@ -244,7 +246,7 @@ class HomeActivity : Activity() {
         }
         val shown = app.key in prefs.allowedApps
         if (simple) {
-            item("Remover da tela simples$lock") {
+            item("Remover da tela simples", locked = true) {
                 withPin(true) { prefs.allowedApps = prefs.allowedApps - app.key; showSimpleMode() }
             }
         } else {

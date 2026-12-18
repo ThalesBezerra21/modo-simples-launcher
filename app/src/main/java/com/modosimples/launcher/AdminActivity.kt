@@ -149,7 +149,8 @@ class AdminActivity : Activity() {
             protectedAction { chooseNormalLauncher() }
         }.withLock())
         content.addView(CheckBox(this).apply {
-            text = "Voltar ao modo simples quando a tela desligar" + if (locked && !pinOk) "  🔒" else ""
+            text = "Voltar ao modo simples quando a tela desligar"
+            if (locked && !pinOk) Ui.markLocked(this)
             setTextColor(Ui.TEXT)
             textSize = 17f
             isChecked = prefs.autoLockOnScreenOff
@@ -207,16 +208,18 @@ class AdminActivity : Activity() {
         }
 
         if (locked && !pinOk) {
-            content.addView(Ui.text(this, "🔒 = pede o PIN enquanto o modo simples estiver ativo.", 14f, Ui.MUTED)
+            content.addView(Ui.text(this, "", 14f, Ui.MUTED).apply {
+                text = Ui.withInlineLock(this@AdminActivity, "🔒 = pede o PIN enquanto o modo simples estiver ativo.")
+            }
                 .apply { setPadding(dp(4), dp(24), 0, 0) })
         }
 
         scroll.post { scroll.scrollTo(0, y) }
     }
 
-    /** Marca o botão com 🔒 quando ele vai pedir o PIN. */
+    /** Marca o botão com o cadeado pequeno quando ele vai pedir o PIN. */
     private fun Button.withLock(): Button {
-        if (locked && !pinOk) text = "$text  🔒"
+        if (locked && !pinOk) Ui.markLocked(this)
         return this
     }
 

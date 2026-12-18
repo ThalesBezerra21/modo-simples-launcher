@@ -75,4 +75,28 @@ object Ui {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { with(ctx) { topMargin = dp(10) } }
         }
+
+    /** Ícone do cadeado pequeno, na cor discreta. */
+    fun lockIcon(ctx: Context, sizeDp: Int = 14): android.graphics.drawable.Drawable =
+        ctx.getDrawable(R.drawable.ic_lock_small)!!.mutate().apply {
+            setTint(Color.argb(150, 255, 255, 255)) // discreto em fundo escuro ou colorido
+            val px = with(ctx) { dp(sizeDp) }
+            setBounds(0, 0, px, px)
+        }
+
+    /** Marca um texto/botão com o cadeado pequeno no fim: a ação pede o PIN. */
+    fun markLocked(view: TextView) {
+        view.setCompoundDrawablesRelative(null, null, lockIcon(view.context), null)
+        view.compoundDrawablePadding = with(view.context) { dp(10) }
+    }
+
+    /** Cadeado pequeno dentro de um texto (no lugar de [placeholder]). */
+    fun withInlineLock(ctx: Context, text: String, placeholder: String = "🔒"): CharSequence {
+        val i = text.indexOf(placeholder)
+        if (i < 0) return text
+        return android.text.SpannableString(text).apply {
+            setSpan(android.text.style.ImageSpan(lockIcon(ctx, 13), android.text.style.DynamicDrawableSpan.ALIGN_CENTER),
+                i, i + placeholder.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 }
