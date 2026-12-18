@@ -137,17 +137,17 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
     fun applyWallpaper(prefs: Prefs) = Look.applyWallpaper(context, prefs, wallpaper, scrim)
 
     private class Request(
-        val apps: List<AppEntry>, val size: Int, val style: Int,
+        val apps: List<AppEntry>, val size: Int, val style: Int, val showLabels: Boolean,
         val onClick: (AppEntry) -> Unit, val onLongClick: ((AppEntry) -> Unit)?,
     )
     private var request: Request? = null
 
     /** Mostra os apps; as páginas são montadas conforme o espaço disponível na tela. */
     fun showApps(
-        apps: List<AppEntry>, size: Int, style: Int,
+        apps: List<AppEntry>, size: Int, style: Int, showLabels: Boolean = true,
         onLongClick: ((AppEntry) -> Unit)? = null, onClick: (AppEntry) -> Unit,
     ) {
-        request = Request(apps, size, style, onClick, onLongClick)
+        request = Request(apps, size, style, showLabels, onClick, onLongClick)
         buildPages()
     }
 
@@ -196,7 +196,7 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (app in rowApps) {
                 val icon = icons.getOrPut(app.key) { app.icon(context.packageManager) }
-                val tile = Look.tile(context, app, icon, req.size, req.style)
+                val tile = Look.tile(context, app, icon, req.size, req.style, req.showLabels)
                 tile.setOnClickListener { req.onClick(app) }
                 req.onLongClick?.let { cb -> tile.setOnLongClickListener { cb(app); true } }
                 row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {

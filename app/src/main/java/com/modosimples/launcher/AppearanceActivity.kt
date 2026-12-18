@@ -69,9 +69,15 @@ class AppearanceActivity : Activity() {
 
         section("Estilo dos blocos")
         content.addView(segmented(
-            listOf("Cores" to "do app", "Vidro" to "transparente", "Escuro" to "discreto"),
+            listOf("Cores" to "do app", "Vidro" to "claro", "Escuro" to "discreto", "Nenhum" to "só ícone"),
             prefs.tileStyle
         ) { prefs.tileStyle = it; build() })
+
+        section("Nomes dos apps")
+        content.addView(segmented(
+            listOf("Mostrar" to "com nome", "Esconder" to "só ícone"),
+            if (prefs.showLabels) 0 else 1
+        ) { prefs.showLabels = it == 0; build() })
 
         section("Ordem")
         content.addView(Ui.button(this, "Organizar ordem dos apps") {
@@ -106,7 +112,7 @@ class AppearanceActivity : Activity() {
         preview.actionButton.setImageResource(R.drawable.ic_lock)
         preview.actionButton.alpha = 0.75f
         val apps = Apps.allowed(this, prefs.allowedApps).ifEmpty { Apps.launchable(this).take(4) }
-        preview.showApps(apps, prefs.iconSize, prefs.tileStyle) {}
+        preview.showApps(apps, prefs.iconSize, prefs.tileStyle, prefs.showLabels) {}
 
         val wrapper = LinearLayout(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL

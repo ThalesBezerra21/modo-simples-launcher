@@ -55,10 +55,15 @@ class Prefs(ctx: Context) {
         get() = sp.getInt(KEY_ICON_SIZE, 1)
         set(v) = sp.edit().putInt(KEY_ICON_SIZE, v).apply()
 
-    /** 0 = cores do app, 1 = vidro, 2 = escuro. */
+    /** 0 = cores do app, 1 = vidro, 2 = escuro, 3 = sem fundo (só o ícone). */
     var tileStyle: Int
         get() = sp.getInt(KEY_TILE_STYLE, 0)
         set(v) = sp.edit().putInt(KEY_TILE_STYLE, v).apply()
+
+    /** Mostrar o nome embaixo (ou ao lado) de cada app na tela simples. */
+    var showLabels: Boolean
+        get() = sp.getBoolean(KEY_SHOW_LABELS, true)
+        set(v) = sp.edit().putBoolean(KEY_SHOW_LABELS, v).apply()
 
     // ---------- PIN ----------
 
@@ -110,6 +115,7 @@ class Prefs(ctx: Context) {
         private const val KEY_WALLPAPER = "wallpaper"
         private const val KEY_ICON_SIZE = "icon_size"
         private const val KEY_TILE_STYLE = "tile_style"
+        private const val KEY_SHOW_LABELS = "show_labels"
         private const val KEY_AUTOLOCK = "autolock_screen_off"
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_PIN_SALT = "pin_salt"

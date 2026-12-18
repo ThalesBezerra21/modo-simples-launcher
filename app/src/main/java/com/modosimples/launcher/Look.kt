@@ -159,6 +159,7 @@ object Look {
     const val STYLE_COLOR = 0
     const val STYLE_GLASS = 1
     const val STYLE_DARK = 2
+    const val STYLE_NONE = 3 // sem quadrado: só o ícone
 
     fun columns(size: Int) = when (size) {
         SIZE_SMALL -> 3
@@ -184,8 +185,8 @@ object Look {
     }
 
     /** Cria o bloco de um app no tamanho e estilo escolhidos. */
-    fun tile(ctx: Context, app: AppEntry, icon: Drawable, size: Int, style: Int): View {
-        val horizontal = size == SIZE_LARGE
+    fun tile(ctx: Context, app: AppEntry, icon: Drawable, size: Int, style: Int, showLabel: Boolean = true): View {
+        val horizontal = size == SIZE_LARGE && showLabel
         val layout = LinearLayout(ctx).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = if (horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
@@ -195,7 +196,14 @@ object Look {
         val iconPx = ctx.dp(when (size) { SIZE_SMALL -> 60; SIZE_MEDIUM -> 84; SIZE_LARGE -> 76; else -> 54 })
         val textSp = when (size) { SIZE_SMALL -> 16f; SIZE_MEDIUM -> 21f; SIZE_LARGE -> 28f; else -> 13f }
 
-        if (size != SIZE_MINI) {
+        if (size != SIZE_MINI && style == STYLE_NONE) {
+            // Sem quadrado: só um brilho leve ao tocar, do tamanho do bloco.
+            layout.background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(50, 255, 255, 255)),
+                null, GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = ctx.dp(28).toFloat() }
+            )
+            layout.setPadding(ctx.dp(4), ctx.dp(12), ctx.dp(4), ctx.dp(10))
+        } else if (size != SIZE_MINI) {
             layout.background = tileBackground(ctx, style, appColor(app.key, icon))
             layout.elevation = ctx.dp(3).toFloat()
             when (size) {
@@ -211,6 +219,8 @@ object Look {
             setImageDrawable(icon)
             elevation = ctx.dp(2).toFloat()
         }, LinearLayout.LayoutParams(iconPx, iconPx))
+
+        if (!showLabel) return layout.also { addPressEffect(it) }
 
         layout.addView(TextView(ctx).apply {
             text = app.label
@@ -229,7 +239,12 @@ object Look {
         }, if (horizontal) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         else LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // Leve "afundar" ao tocar.
+        addPressEffect(layout)
+        return layout
+    }
+
+    /** Leve "afundar" ao tocar. */
+    private fun addPressEffect(layout: View) {
         layout.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start()
@@ -238,6 +253,5 @@ object Look {
             }
             false
         }
-        return layout
     }
 }

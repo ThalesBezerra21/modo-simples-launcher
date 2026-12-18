@@ -52,7 +52,8 @@ Na primeira abertura o app pede um PIN e mostra as configurações. Depois:
 
 Em **Aparência** você escolhe o fundo (fundos prontos ou uma foto), o tamanho dos ícones
 (pequeno com 3 por linha, médio com 2, ou grande em lista), o estilo dos blocos (cores do app,
-vidro ou escuro) e a ordem dos apps. Uma prévia mostra o resultado na hora. A foto pode ser
+vidro, escuro ou nenhum, só o ícone sem o quadrado), se os nomes dos apps aparecem
+e a ordem dos apps. Uma prévia mostra o resultado na hora. A foto pode ser
 escolhida mesmo com o modo simples e o bloqueio total ativos.
 
 Os apps ficam em páginas: quando não cabem na tela, deslize para o lado (as bolinhas embaixo

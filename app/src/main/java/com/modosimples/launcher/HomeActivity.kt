@@ -103,7 +103,7 @@ class HomeActivity : Activity() {
 
         screen.emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
         screen.emptyText.text = "Nenhum app selecionado.\nToque na engrenagem para configurar."
-        screen.showApps(apps, prefs.iconSize, prefs.tileStyle, onLongClick = { showAppMenu(it) }) {
+        screen.showApps(apps, prefs.iconSize, prefs.tileStyle, prefs.showLabels, onLongClick = { showAppMenu(it) }) {
             Apps.launch(this, it)
         }
     }
