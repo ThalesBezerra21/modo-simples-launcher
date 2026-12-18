@@ -22,11 +22,13 @@ object Ui {
     val DANGER = Color.rgb(255, 90, 80)
 
     /** Aplica padding base + barras do sistema (o Android 15+ desenha atrás delas). */
-    fun android.view.View.padForSystemBars(l: Int, t: Int, r: Int, b: Int) {
+    fun android.view.View.padForSystemBars(l: Int, t: Int, r: Int, b: Int, ime: Boolean = false) {
         setOnApplyWindowInsetsListener { v, insets ->
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(
-                    android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+                    android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or
+                        // teclado aberto: o conteúdo fica acima dele (tela com adjustNothing)
+                        (if (ime) android.view.WindowInsets.Type.ime() else 0)
                 )
                 v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + bars.bottom)
             } else {

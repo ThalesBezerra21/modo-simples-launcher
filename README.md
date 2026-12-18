@@ -52,17 +52,27 @@ Na primeira abertura o app pede um PIN e mostra as configurações. Depois:
 
 Em **Aparência** você escolhe o fundo (fundos prontos ou uma foto), o tamanho dos ícones
 (pequeno com 3 por linha, médio com 2, ou grande em lista), o estilo dos blocos (cores do app,
-vidro ou escuro) e a ordem dos apps. Uma prévia mostra o resultado na hora.
+vidro ou escuro) e a ordem dos apps. Uma prévia mostra o resultado na hora. A foto pode ser
+escolhida mesmo com o modo simples e o bloqueio total ativos.
+
+Os apps ficam em páginas: quando não cabem na tela, deslize para o lado (as bolinhas embaixo
+mostram a página). Tocar e segurar um app abre um menu com **Abrir**, **Informações do app**,
+**Desinstalar** (só para apps que não vieram de fábrica) e **Remover da tela simples**; no modo
+simples, as opções marcadas com 🔒 pedem o PIN.
 
 A engrenagem ⚙ na tela simples abre as configurações. Com o modo simples ativo, a aparência
 pode ser mudada livremente; as mudanças importantes (apps mostrados, launcher do modo normal,
 PIN, volta automática, sair do modo simples) pedem o PIN e aparecem marcadas com 🔒.
 
 No topo das configurações fica o resumo do dia: quantas vezes o modo simples foi desativado
-e quanto tempo o aparelho passou em cada modo (tempo de relógio, contando a tela desligada).
+e o tempo de uso em cada modo, contando só a tela ligada e desbloqueada. Esse tempo vem dos
+eventos de uso do Android (os mesmos do Bem-estar digital), então é preciso permitir uma vez o
+"acesso aos dados de uso" pelo botão que aparece no resumo (Android 9 ou mais recente).
 
 No modo normal fica uma notificação "Toque para voltar ao modo simples", e o app
 também volta sozinho ao modo simples quando a tela desliga (dá para desligar isso nas configurações).
+Sem um launcher escolhido para o modo normal, o app mostra a lista de todos os apps, com uma
+barra de pesquisa no topo (ignora acentos; "Ir" no teclado abre o primeiro resultado).
 O ícone "Modo Simples" na gaveta abre as configurações.
 
 > **Atenção ao atualizar:** reinstalar ou atualizar o app faz o Android voltar ao launcher
@@ -94,6 +104,7 @@ Para desinstalar o app depois, use **Desativar bloqueio total** nas configuraç�
 | `AppearanceActivity.kt` | Fundo, tamanho e estilo, com prévia |
 | `OrderActivity.kt` | Ordem dos apps |
 | `SimpleScreenView.kt` | A tela simples (usada na tela inicial e na prévia) |
+| `Pager.kt` | Páginas horizontais da tela inicial (deslizar para o lado) |
 | `Look.kt` | Fundos, cor de cada app e desenho dos blocos |
 | `Kiosk.kt` | Lock Task Mode (bloqueio total) |
 | `NormalModeService.kt` | Notificação e volta automática ao modo simples quando a tela desliga |

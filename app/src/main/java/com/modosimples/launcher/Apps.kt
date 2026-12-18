@@ -3,13 +3,31 @@ package com.modosimples.launcher
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
 import android.widget.Toast
 
-data class AppEntry(val pkg: String, val label: String, val info: ResolveInfo) {
-    fun icon(pm: PackageManager): Drawable = info.loadIcon(pm)
+/**
+ * Um app da gaveta, de qualquer perfil (pessoal ou de trabalho).
+ * [key] identifica o app nas preferências: o pacote no perfil pessoal e
+ * "pacote@serial" nos outros perfis (o mesmo app pode existir nos dois).
+ */
+data class AppEntry(
+    val pkg: String,
+    val label: String,
+    val user: UserHandle,
+    val key: String,
+    val isWork: Boolean,
+    val info: LauncherActivityInfo,
+) {
+    /** Ícone com a maleta nos apps de trabalho. */
+    fun icon(@Suppress("UNUSED_PARAMETER") pm: PackageManager): Drawable = info.getBadgedIcon(0)
 }
 
 object Apps {
@@ -25,31 +43,59 @@ object Apps {
             .replace(Regex("\\p{Mn}+"), "")
             .lowercase(java.util.Locale.getDefault())
 
-    /** Todos os apps com ícone na gaveta, exceto este. */
+    /** Pacote de uma chave salva ("pacote" ou "pacote@serial"). */
+    fun packageOf(key: String) = key.substringBefore('@')
+
+    /** true se a chave é de um app do perfil pessoal. */
+    fun isPersonalKey(key: String) = '@' !in key
+
+    /** Todos os apps com ícone na gaveta, de todos os perfis, exceto este. */
     fun launchable(ctx: Context): List<AppEntry> {
-        val pm = ctx.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != ctx.packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .map { AppEntry(it.activityInfo.packageName, it.loadLabel(pm).toString(), it) }
-            .sortedWith(compareBy(labelCollator()) { it.label })
+        val la = ctx.getSystemService(LauncherApps::class.java)
+        val um = ctx.getSystemService(UserManager::class.java)
+        val me = Process.myUserHandle()
+        val collator = labelCollator()
+        val list = mutableListOf<AppEntry>()
+        for (user in la.profiles) {
+            val personal = user == me
+            val serial = um.getSerialNumberForUser(user)
+            for (info in la.getActivityList(null, user)) {
+                val pkg = info.componentName.packageName
+                if (personal && pkg == ctx.packageName) continue
+                list += AppEntry(
+                    pkg = pkg,
+                    label = info.label.toString(),
+                    user = user,
+                    key = if (personal) pkg else "$pkg@$serial",
+                    isWork = !personal,
+                    info = info,
+                )
+            }
+        }
+        return list.distinctBy { it.key }
+            .sortedWith(compareBy<AppEntry, String>(collator) { it.label }.thenBy { it.isWork })
     }
 
     /** Apps permitidos, na ordem escolhida, ignorando os que foram desinstalados. */
-    fun allowed(ctx: Context, packages: List<String>): List<AppEntry> {
-        val byPkg = launchable(ctx).associateBy { it.pkg }
-        return packages.mapNotNull { byPkg[it] }
+    fun allowed(ctx: Context, keys: List<String>): List<AppEntry> {
+        val byKey = launchable(ctx).associateBy { it.key }
+        return keys.mapNotNull { byKey[it] }
     }
 
-    fun launch(ctx: Context, pkg: String) {
-        val intent = ctx.packageManager.getLaunchIntentForPackage(pkg)
-        if (intent == null) {
-            Toast.makeText(ctx, "App não encontrado", Toast.LENGTH_SHORT).show()
+    fun launch(ctx: Context, app: AppEntry) {
+        val um = ctx.getSystemService(UserManager::class.java)
+        // Perfil de trabalho pausado: pede para reativar (o launcher padrão pode fazer isso).
+        if (app.isWork && um.isQuietModeEnabled(app.user)) {
+            try {
+                um.requestQuietModeEnabled(false, app.user)
+            } catch (_: Exception) {
+                Toast.makeText(ctx, "Os apps de trabalho estão pausados", Toast.LENGTH_LONG).show()
+            }
             return
         }
         try {
-            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.getSystemService(LauncherApps::class.java)
+                .startMainActivity(app.info.componentName, app.user, null, null)
         } catch (e: Exception) {
             Toast.makeText(ctx, "Não foi possível abrir o app", Toast.LENGTH_SHORT).show()
         }
@@ -76,5 +122,30 @@ object Apps {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val ri = ctx.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
         return ri?.activityInfo?.packageName == ctx.packageName
+    }
+
+    /** false para apps de fábrica, que não podem ser desinstalados. */
+    fun canUninstall(app: AppEntry): Boolean {
+        val flags = app.info.applicationInfo.flags
+        return flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0
+    }
+
+    fun uninstallIntent(app: AppEntry): Intent =
+        Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts("package", app.pkg, null)).apply {
+            if (app.isWork) putExtra(Intent.EXTRA_USER, app.user)
+        }
+
+    fun appInfoIntent(app: AppEntry): Intent =
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", app.pkg, null))
+
+    /** Tela "Informações do app" do sistema (no perfil certo). */
+    fun openAppInfo(ctx: Context, app: AppEntry) {
+        try {
+            ctx.getSystemService(LauncherApps::class.java)
+                .startAppDetailsActivity(app.info.componentName, app.user, null, null)
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Não foi possível abrir as informações do app", Toast.LENGTH_SHORT).show()
+        }
     }
 }

@@ -256,14 +256,39 @@ class AdminActivity : Activity() {
         // Saídas do modo simples
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            setPadding(0, dp(12), 0, dp(18))
+            // Centraliza o texto no número: alinhar pela base depende do espaço que cada fonte
+            // reserva abaixo dos algarismos (na Samsung o texto ficava baixo demais).
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            setPadding(0, dp(8), 0, dp(14))
             // Sem cortar padding da fonte: em fontes como a da Samsung os números são mais altos.
             addView(Ui.text(context, "${day.exits}", 56f, Ui.TEXT, bold = true))
             addView(Ui.text(context,
                 if (day.exits == 1) "vez que o modo simples\nfoi desativado" else "vezes que o modo simples\nfoi desativado",
-                16f, Ui.MUTED).apply { setPadding(dp(14), 0, 0, dp(6)) })
+                16f, Ui.MUTED).apply { setPadding(dp(14), 0, 0, 0) })
         })
+
+        if (!day.hasAccess) {
+            // Sem a permissão não dá para saber quando a tela esteve em uso.
+            card.addView(Ui.text(this,
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P)
+                    "O tempo de uso precisa do Android 9 ou mais recente."
+                else
+                    "Para mostrar o tempo de uso em cada modo (só com a tela ligada e desbloqueada), " +
+                        "permita o acesso aos dados de uso.",
+                16f, Ui.MUTED))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                card.addView(Ui.button(this, "Permitir acesso aos dados de uso", Ui.ACCENT) {
+                    protectedAction { openUsageAccessSettings() }
+                }.withLock().apply { gravity = Gravity.CENTER })
+            }
+            card.contentDescription = "Hoje: o modo simples foi desativado ${day.exits} vezes. " +
+                "Tempo de uso indisponível: falta permitir o acesso aos dados de uso."
+            return card
+        }
+
+        card.addView(Ui.text(this, "TEMPO DE USO · TELA LIGADA E DESBLOQUEADA", 12f, Ui.MUTED, bold = true)
+            .apply { setPadding(0, 0, 0, dp(8)) })
 
         // Barra de proporção
         val total = (day.simpleMs + day.normalMs).coerceAtLeast(1)
@@ -288,8 +313,8 @@ class AdminActivity : Activity() {
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         })
         card.contentDescription = "Hoje: o modo simples foi desativado ${day.exits} vezes. " +
-            "Tempo no modo simples: ${Stats.formatDuration(day.simpleMs)}. " +
-            "Tempo no modo normal: ${Stats.formatDuration(day.normalMs)}."
+            "Tempo de uso no modo simples: ${Stats.formatDuration(day.simpleMs)}. " +
+            "Tempo de uso no modo normal: ${Stats.formatDuration(day.normalMs)}."
         return card
     }
 
@@ -342,6 +367,15 @@ class AdminActivity : Activity() {
         } else {
             startActivity(intent)
         }
+    }
+
+    /** Abre a tela do sistema onde se libera o acesso aos dados de uso. */
+    private fun openUsageAccessSettings() {
+        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            .setData(android.net.Uri.parse("package:$packageName"))
+        val intent = if (packageManager.resolveActivity(direct, 0) != null) direct
+        else Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        openOutside(intent)
     }
 
     /** A notificação "Voltar ao modo simples" precisa dessa permissão no Android 13+. */

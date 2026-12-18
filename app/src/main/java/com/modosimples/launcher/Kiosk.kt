@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.telecom.TelecomManager
 
@@ -38,16 +39,45 @@ object Kiosk {
         dpm(ctx).addPersistentPreferredActivity(admin, home, ComponentName(ctx, HomeActivity::class.java))
     }
 
+    /** Telas do sistema liberadas por um instante (seletor de foto, desinstalar, informações). */
+    private val extraPackages = linkedSetOf<String>()
+
+    private fun applyPackages(ctx: Context, prefs: Prefs) {
+        val packages = linkedSetOf(ctx.packageName)
+        // Só apps do perfil pessoal: o perfil de trabalho tem administrador próprio.
+        packages += prefs.allowedApps.filter { Apps.isPersonalKey(it) }
+        // Discador padrão: necessário para que chamadas recebidas apareçam.
+        ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let { packages += it }
+        packages += extraPackages
+        dpm(ctx).setLockTaskPackages(AdminReceiver.component(ctx), packages.toTypedArray())
+    }
+
+    /**
+     * Libera, enquanto o bloqueio total estiver ativo, o app do sistema que atende [intent]
+     * (ex.: o seletor de imagens ou o desinstalador). Desfeito por [clearExternal].
+     */
+    fun allowExternal(ctx: Context, prefs: Prefs, intent: Intent) {
+        if (!isOwner(ctx)) return
+        val pm = ctx.packageManager
+        val found = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.packageName }
+        if (found.isEmpty()) pm.resolveActivity(intent, 0)?.activityInfo?.packageName?.let { extraPackages += it }
+        extraPackages += found
+        applyPackages(ctx, prefs)
+    }
+
+    /** Volta a permitir só os apps escolhidos. */
+    fun clearExternal(ctx: Context, prefs: Prefs) {
+        if (extraPackages.isEmpty()) return
+        extraPackages.clear()
+        if (isOwner(ctx)) applyPackages(ctx, prefs)
+    }
+
     fun enter(a: Activity, prefs: Prefs) {
         if (!isOwner(a)) return
         val dpm = dpm(a)
         val admin = AdminReceiver.component(a)
-
-        val packages = linkedSetOf(a.packageName)
-        packages += prefs.allowedApps
-        // Discador padrão: necessário para que chamadas recebidas apareçam.
-        a.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let { packages += it }
-        dpm.setLockTaskPackages(admin, packages.toTypedArray())
+        applyPackages(a, prefs)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             dpm.setLockTaskFeatures(

@@ -1,10 +1,23 @@
 package com.modosimples.launcher
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Toast
+import com.modosimples.launcher.Ui.dp
 
 /**
  * Tela inicial. No modo simples mostra só os apps escolhidos, em blocos grandes.
@@ -16,16 +29,26 @@ class HomeActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var screen: SimpleScreenView
 
+    /** Ação do menu do app esperando o PIN. */
+    private var pendingAction: (() -> Unit)? = null
+    /** true logo após abrir uma tela do sistema liberada no bloqueio total. */
+    private var openingExternal = false
+    private var menu: Dialog? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         screen = SimpleScreenView(this)
         setContentView(screen)
+        setupSearch()
         handleLockExtra(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Botão "início" com a tela inicial já aberta: volta para a primeira página.
+        if (hasWindowFocus()) screen.firstPage()
+        clearSearch()
         handleLockExtra(intent)
     }
 
@@ -46,6 +69,9 @@ class HomeActivity : Activity() {
             startActivityForResult(PinActivity.create(this), REQ_SETUP)
             return
         }
+
+        // Voltando de uma tela do sistema (desinstalar, informações): bloqueia de novo.
+        if (openingExternal) openingExternal = false else Kiosk.clearExternal(this, prefs)
 
         screen.applyWallpaper(prefs)
         if (prefs.unlocked) showNormalMode() else showSimpleMode()
@@ -70,12 +96,16 @@ class HomeActivity : Activity() {
             }
         }
 
+        clearSearch()
+        screen.searchBox.visibility = View.GONE
         screen.settingsButton.visibility = View.VISIBLE
         screen.settingsButton.setOnClickListener { startActivity(Intent(this, AdminActivity::class.java)) }
 
         screen.emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
         screen.emptyText.text = "Nenhum app selecionado.\nToque na engrenagem para configurar."
-        screen.showApps(apps, prefs.iconSize, prefs.tileStyle) { Apps.launch(this, it.pkg) }
+        screen.showApps(apps, prefs.iconSize, prefs.tileStyle, onLongClick = { showAppMenu(it) }) {
+            Apps.launch(this, it)
+        }
     }
 
     private fun showNormalMode() {
@@ -99,8 +129,54 @@ class HomeActivity : Activity() {
             setOnLongClickListener(null)
             setOnClickListener { startActivity(Intent(this@HomeActivity, AdminActivity::class.java)) }
         }
-        screen.emptyText.visibility = View.GONE
-        screen.showApps(Apps.launchable(this), Look.SIZE_MINI, prefs.tileStyle) { Apps.launch(this, it.pkg) }
+        allApps = Apps.launchable(this)
+        screen.searchBox.visibility = View.VISIBLE
+        showFiltered()
+    }
+
+    // ---------- Pesquisa (lista de todos os apps) ----------
+
+    private var allApps: List<AppEntry> = emptyList()
+    private var filtered: List<AppEntry> = emptyList()
+
+    private fun setupSearch() {
+        screen.searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (prefs.unlocked) { showFiltered(); screen.firstPage() }
+            }
+        })
+        // "Ir" no teclado abre o primeiro resultado.
+        screen.searchBox.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO && filtered.isNotEmpty()) {
+                launchFromSearch(filtered.first()); true
+            } else false
+        }
+    }
+
+    private fun showFiltered() {
+        val q = Apps.normalize(screen.searchBox.text.toString().trim())
+        filtered = if (q.isEmpty()) allApps
+        else allApps.filter { Apps.normalize(it.label + if (it.isWork) " trabalho" else "").contains(q) }
+        screen.emptyText.text = "Nenhum app encontrado"
+        screen.emptyText.visibility = if (filtered.isEmpty() && q.isNotEmpty()) View.VISIBLE else View.GONE
+        screen.showApps(filtered, Look.SIZE_MINI, prefs.tileStyle, onLongClick = { showAppMenu(it) }) {
+            launchFromSearch(it)
+        }
+    }
+
+    private fun launchFromSearch(app: AppEntry) {
+        Apps.launch(this, app)
+        clearSearch()
+    }
+
+    /** Limpa a pesquisa e esconde o teclado. */
+    private fun clearSearch() {
+        val box = screen.searchBox
+        if (box.text.isNotEmpty()) box.setText("")
+        box.clearFocus()
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(box.windowToken, 0)
     }
 
     @Deprecated("Deprecated in Java")
@@ -117,7 +193,106 @@ class HomeActivity : Activity() {
                 Stats.countExit(this)
                 prefs.unlocked = true // onResume cuida do resto
             }
+            REQ_APP_ACTION -> {
+                val action = pendingAction
+                pendingAction = null
+                action?.invoke()
+            }
         }
+    }
+
+    // ---------- Menu do app (toque longo) ----------
+
+    private fun showAppMenu(app: AppEntry) {
+        menu?.dismiss()
+        val simple = !prefs.unlocked
+        val lock = if (simple) "  🔒" else ""
+        val dialog = Dialog(this)
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.rounded(this@HomeActivity, Color.rgb(22, 22, 24), 28)
+            setPadding(dp(20), dp(20), dp(20), dp(16))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, 0, dp(8))
+        }
+        header.addView(ImageView(this).apply { setImageDrawable(app.icon(packageManager)) },
+            LinearLayout.LayoutParams(dp(52), dp(52)))
+        header.addView(Ui.text(this, app.label, 22f, bold = true).apply {
+            setPadding(dp(16), 0, 0, 0)
+            maxLines = 2
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(header)
+
+        fun item(text: String, color: Int = Ui.TILE, action: () -> Unit) =
+            box.addView(Ui.button(this, text, color) { dialog.dismiss(); action() })
+
+        item("Abrir") { Apps.launch(this, app) }
+        item("Informações do app$lock") {
+            withPin(simple) { openExternal(Apps.appInfoIntent(app)) { Apps.openAppInfo(this, app) } }
+        }
+        if (Apps.canUninstall(app)) {
+            item("Desinstalar$lock", Color.rgb(90, 28, 26)) {
+                withPin(simple) {
+                    val intent = Apps.uninstallIntent(app)
+                    openExternal(intent) { startActivity(intent) }
+                }
+            }
+        }
+        val shown = app.key in prefs.allowedApps
+        if (simple) {
+            item("Remover da tela simples$lock") {
+                withPin(true) { prefs.allowedApps = prefs.allowedApps - app.key; showSimpleMode() }
+            }
+        } else {
+            item(if (shown) "Remover do modo simples" else "Adicionar ao modo simples") {
+                prefs.allowedApps = if (shown) prefs.allowedApps - app.key else prefs.allowedApps + app.key
+                Toast.makeText(this, if (shown) "Removido do modo simples" else "Adicionado ao modo simples",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+        box.addView(Ui.button(this, "Cancelar", Color.TRANSPARENT) { dialog.dismiss() }.apply {
+            gravity = Gravity.CENTER
+        })
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(box)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(resources.displayMetrics.widthPixels - dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.setOnDismissListener { if (menu === dialog) menu = null }
+        menu = dialog
+        dialog.show()
+    }
+
+    /** No modo simples, pede o PIN antes da ação. */
+    private fun withPin(required: Boolean, action: () -> Unit) {
+        if (!required) return action()
+        pendingAction = action
+        @Suppress("DEPRECATION")
+        startActivityForResult(PinActivity.verify(this), REQ_APP_ACTION)
+    }
+
+    /** Abre uma tela do sistema; com o bloqueio total, ela é liberada só até voltar para cá. */
+    private fun openExternal(intent: Intent, open: () -> Unit) {
+        Kiosk.allowExternal(this, prefs, intent)
+        openingExternal = true
+        try {
+            open()
+        } catch (e: Exception) {
+            openingExternal = false
+            Kiosk.clearExternal(this, prefs)
+            Toast.makeText(this, "Não foi possível abrir", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onPause() {
+        menu?.dismiss()
+        super.onPause()
     }
 
     @Deprecated("Deprecated in Java")
@@ -129,5 +304,6 @@ class HomeActivity : Activity() {
         const val EXTRA_LOCK = "lock"
         private const val REQ_SETUP = 1
         private const val REQ_UNLOCK = 2
+        private const val REQ_APP_ACTION = 3
     }
 }

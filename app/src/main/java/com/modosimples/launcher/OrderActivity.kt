@@ -47,8 +47,8 @@ class OrderActivity : Activity() {
         if (to !in apps.indices) return
         val app = apps.removeAt(from)
         apps.add(to, app)
-        lastMoved = app.pkg
-        prefs.allowedApps = apps.map { it.pkg }
+        lastMoved = app.key
+        prefs.allowedApps = apps.map { it.key }
         render()
     }
 
@@ -60,14 +60,14 @@ class OrderActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(10), dp(10), dp(10))
                 background = Ui.rounded(this@OrderActivity,
-                    if (app.pkg == lastMoved) Color.rgb(30, 52, 92) else Ui.TILE, 18)
+                    if (app.key == lastMoved) Color.rgb(30, 52, 92) else Ui.TILE, 18)
             }
             row.addView(Ui.text(this, "${i + 1}", 18f, Ui.MUTED, bold = true).apply {
                 minWidth = dp(28)
             })
             row.addView(ImageView(this).apply { setImageDrawable(app.icon(packageManager)) },
                 LinearLayout.LayoutParams(dp(44), dp(44)))
-            row.addView(Ui.text(this, app.label, 19f).apply { setPadding(dp(14), 0, dp(8), 0) },
+            row.addView(Ui.text(this, if (app.isWork) "${app.label} · trabalho" else app.label, 19f).apply { setPadding(dp(14), 0, dp(8), 0) },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(arrow("▲", "Mover ${app.label} para cima", i > 0) { move(i, i - 1) })
             row.addView(arrow("▼", "Mover ${app.label} para baixo", i < apps.lastIndex) { move(i, i + 1) })

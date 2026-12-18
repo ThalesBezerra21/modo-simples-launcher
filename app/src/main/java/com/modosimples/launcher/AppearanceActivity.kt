@@ -46,6 +46,7 @@ class AppearanceActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Kiosk.clearExternal(this, prefs)
         build()
     }
 
@@ -221,15 +222,18 @@ class AppearanceActivity : Activity() {
     }
 
     private fun pickImage() {
-        if (Kiosk.isActive(this)) {
-            Toast.makeText(this, "Para escolher uma foto, saia do modo simples", Toast.LENGTH_LONG).show()
-            return
-        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("image/*")
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_IMAGE)
+        // Com o bloqueio total, libera o seletor de imagens só enquanto ele estiver aberto.
+        Kiosk.allowExternal(this, prefs, intent)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_IMAGE)
+        } catch (e: Exception) {
+            Kiosk.clearExternal(this, prefs)
+            Toast.makeText(this, "Não foi possível abrir a galeria", Toast.LENGTH_LONG).show()
+        }
     }
 
     @Deprecated("Deprecated in Java")

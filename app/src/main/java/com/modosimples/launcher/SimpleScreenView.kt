@@ -5,15 +5,17 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Space
 import android.widget.TextClock
 import android.widget.TextView
@@ -31,11 +33,32 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
 
     private val wallpaper = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val scrim = View(ctx)
-    private val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val pager = Pager(ctx)
+    private val dots = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
     private val icons = HashMap<String, Drawable>()
     val actionButton = ImageView(ctx)
     val settingsButton = ImageView(ctx)
     val emptyText = TextView(ctx)
+
+    /** Barra de pesquisa (só na lista de todos os apps do modo normal). */
+    val searchBox = EditText(ctx).apply {
+        hint = "Pesquisar apps"
+        setHintTextColor(Color.argb(170, 255, 255, 255))
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        isSingleLine = true
+        imeOptions = EditorInfo.IME_ACTION_GO
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        background = GradientDrawable().apply {
+            setColor(Color.argb(60, 255, 255, 255))
+            cornerRadius = context.dp(26).toFloat()
+        }
+        setPadding(context.dp(18), context.dp(13), context.dp(18), context.dp(13))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+        compoundDrawablePadding = context.dp(10)
+        contentDescription = "Pesquisar apps"
+        visibility = View.GONE
+    }
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -43,7 +66,7 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        if (interactive) content.padForSystemBars(dp(20), dp(20), dp(20), dp(8))
+        if (interactive) content.padForSystemBars(dp(20), dp(20), dp(20), dp(8), ime = true)
         else content.setPadding(dp(20), dp(56), dp(20), dp(8))
 
         // Cabeçalho
@@ -95,16 +118,16 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
             setPadding(dp(16), dp(64), dp(16), dp(16))
             visibility = View.GONE
         }
+        content.addView(searchBox, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(20) })
         content.addView(emptyText)
 
-        val scroll = ScrollView(ctx).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-            addView(grid)
-        }
-        grid.setPadding(0, dp(28), 0, dp(24))
-        content.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Apps em páginas: desliza para o lado para ver mais (sem rolagem vertical).
+        content.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        content.addView(dots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)))
+        pager.onPageChanged = { updateDots() }
+        pager.onResize = { post { buildPages() } }
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
@@ -113,16 +136,69 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
 
     fun applyWallpaper(prefs: Prefs) = Look.applyWallpaper(context, prefs, wallpaper, scrim)
 
-    fun showApps(apps: List<AppEntry>, size: Int, style: Int, onClick: (AppEntry) -> Unit) {
-        grid.removeAllViews()
-        val cols = Look.columns(size)
-        val gap = if (size == Look.SIZE_MINI) 0 else context.dp(if (size == Look.SIZE_SMALL) 6 else 8)
-        for (rowApps in apps.chunked(cols)) {
+    private class Request(
+        val apps: List<AppEntry>, val size: Int, val style: Int,
+        val onClick: (AppEntry) -> Unit, val onLongClick: ((AppEntry) -> Unit)?,
+    )
+    private var request: Request? = null
+
+    /** Mostra os apps; as páginas são montadas conforme o espaço disponível na tela. */
+    fun showApps(
+        apps: List<AppEntry>, size: Int, style: Int,
+        onLongClick: ((AppEntry) -> Unit)? = null, onClick: (AppEntry) -> Unit,
+    ) {
+        request = Request(apps, size, style, onClick, onLongClick)
+        buildPages()
+    }
+
+    /** Volta para a primeira página. */
+    fun firstPage() = pager.setPage(0)
+
+    private fun buildPages() {
+        val req = request ?: return
+        val w = pager.width
+        val h = pager.height
+        if (w == 0 || h == 0) return // ainda sem tamanho: onResize chama de novo
+
+        val keep = pager.currentPage
+        pager.removeAllViews()
+        val padTop = dp(20)
+        val padBottom = dp(4)
+        val available = h - padTop - padBottom
+
+        // Monta as linhas e mede cada uma; enche cada página até não caber mais.
+        val widthSpec = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val heightSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        var page: LinearLayout? = null
+        var used = 0
+        for (row in rows(req)) {
+            row.measure(widthSpec, heightSpec)
+            val rh = row.measuredHeight
+            if (page == null || (page.childCount > 0 && used + rh > available)) {
+                page = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, padTop, 0, padBottom)
+                }
+                pager.addView(page)
+                used = 0
+            }
+            page.addView(row)
+            used += rh
+        }
+        pager.setPage(keep, animate = false)
+        updateDots()
+    }
+
+    private fun rows(req: Request): List<View> {
+        val cols = Look.columns(req.size)
+        val gap = if (req.size == Look.SIZE_MINI) 0 else context.dp(if (req.size == Look.SIZE_SMALL) 6 else 8)
+        return req.apps.chunked(cols).map { rowApps ->
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (app in rowApps) {
-                val icon = icons.getOrPut(app.pkg) { app.icon(context.packageManager) }
-                val tile = Look.tile(context, app, icon, size, style)
-                tile.setOnClickListener { onClick(app) }
+                val icon = icons.getOrPut(app.key) { app.icon(context.packageManager) }
+                val tile = Look.tile(context, app, icon, req.size, req.style)
+                tile.setOnClickListener { req.onClick(app) }
+                req.onLongClick?.let { cb -> tile.setOnLongClickListener { cb(app); true } }
                 row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     setMargins(gap, gap, gap, gap)
                 })
@@ -135,7 +211,23 @@ class SimpleScreenView(ctx: Context, private val interactive: Boolean = true) : 
                     setMargins(gap, gap, gap, gap)
                 })
             }
-            grid.addView(row)
+            row
         }
+    }
+
+    /** Bolinhas de página. Ficam invisíveis (não somem) para o espaço das páginas não mudar. */
+    private fun updateDots() {
+        val n = pager.pageCount
+        dots.visibility = if (n > 1) View.VISIBLE else View.INVISIBLE
+        dots.contentDescription = "Página ${pager.currentPage + 1} de $n"
+        if (dots.childCount != n) {
+            dots.removeAllViews()
+            repeat(n) {
+                dots.addView(View(context).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+                }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(dp(5), 0, dp(5), 0) })
+            }
+        }
+        for (i in 0 until n) dots.getChildAt(i).alpha = if (i == pager.currentPage) 0.95f else 0.35f
     }
 }

@@ -196,7 +196,7 @@ object Look {
         val textSp = when (size) { SIZE_SMALL -> 16f; SIZE_MEDIUM -> 21f; SIZE_LARGE -> 28f; else -> 13f }
 
         if (size != SIZE_MINI) {
-            layout.background = tileBackground(ctx, style, appColor(app.pkg, icon))
+            layout.background = tileBackground(ctx, style, appColor(app.key, icon))
             layout.elevation = ctx.dp(3).toFloat()
             when (size) {
                 SIZE_SMALL -> layout.setPadding(ctx.dp(8), ctx.dp(18), ctx.dp(8), ctx.dp(14))

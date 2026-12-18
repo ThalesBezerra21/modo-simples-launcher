@@ -22,9 +22,8 @@ class Prefs(ctx: Context) {
         set(v) {
             val old = unlocked
             if (old == v) return
-            // Fecha o período do modo anterior nas estatísticas do dia.
             val now = System.currentTimeMillis()
-            Stats.addTime(app, normal = old, from = modeSince, to = now)
+            Stats.logModeChange(app, normal = v, at = now)
             sp.edit().putBoolean(KEY_UNLOCKED, v).putLong(KEY_MODE_SINCE, now).commit()
         }
 

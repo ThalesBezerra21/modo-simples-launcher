@@ -66,7 +66,7 @@ class AppPickerActivity : Activity() {
             this.adapter = adapter
             emptyView = null
             setOnItemClickListener { _, view, pos, _ ->
-                val pkg = adapter.getItem(pos).pkg
+                val pkg = adapter.getItem(pos).key
                 if (!selected.remove(pkg)) selected.add(pkg)
                 (view as LinearLayout).findViewWithTag<CheckBox>("check").isChecked = pkg in selected
                 updateCounter()
@@ -99,12 +99,12 @@ class AppPickerActivity : Activity() {
 
     private inner class Adapter(private val all: List<AppEntry>) : BaseAdapter() {
         private val icons = HashMap<String, Drawable>()
-        private val keys = all.associate { it.pkg to Apps.normalize(it.label) }
+        private val keys = all.associate { it.key to Apps.normalize(it.label + if (it.isWork) " trabalho" else "") }
         private var apps = all
 
         fun filter(query: String) {
             val q = Apps.normalize(query.trim())
-            apps = if (q.isEmpty()) all else all.filter { keys[it.pkg]!!.contains(q) }
+            apps = if (q.isEmpty()) all else all.filter { keys[it.key]!!.contains(q) }
             notifyDataSetChanged()
         }
 
@@ -126,9 +126,9 @@ class AppPickerActivity : Activity() {
                 })
             }
             val app = apps[position]
-            (row.getChildAt(0) as ImageView).setImageDrawable(icons.getOrPut(app.pkg) { app.icon(packageManager) })
-            (row.getChildAt(1) as TextView).text = app.label
-            (row.getChildAt(2) as CheckBox).isChecked = app.pkg in selected
+            (row.getChildAt(0) as ImageView).setImageDrawable(icons.getOrPut(app.key) { app.icon(packageManager) })
+            (row.getChildAt(1) as TextView).text = if (app.isWork) "${app.label}  ·  trabalho" else app.label
+            (row.getChildAt(2) as CheckBox).isChecked = app.key in selected
             return row
         }
     }
