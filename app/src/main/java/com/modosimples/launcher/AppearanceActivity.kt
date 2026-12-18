@@ -7,6 +7,7 @@ import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -210,14 +211,24 @@ class AppearanceActivity : Activity() {
                 setPadding(dp(6), dp(14), dp(6), dp(14))
                 contentDescription = "$title, $subtitle" + if (on) ", selecionado" else ""
                 setOnClickListener { onSelect(i) }
-                addView(Ui.text(this@AppearanceActivity, title, 17f, bold = true).apply { gravity = Gravity.CENTER })
-                addView(Ui.text(this@AppearanceActivity, subtitle, 13f,
-                    if (on) Color.argb(220, 255, 255, 255) else Ui.MUTED).apply { gravity = Gravity.CENTER })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                addView(oneLine(Ui.text(this@AppearanceActivity, title, 17f, bold = true), 17, 11),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(oneLine(Ui.text(this@AppearanceActivity, subtitle, 13f,
+                    if (on) Color.argb(220, 255, 255, 255) else Ui.MUTED), 13, 9),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // MATCH_PARENT na altura: todos os blocos da linha ficam com a altura do maior.
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 setMargins(dp(4), 0, dp(4), 0)
             })
         }
         return row
+    }
+
+    /** Texto numa linha só, que diminui para caber (com fonte grande ou nomes compridos). */
+    private fun oneLine(t: TextView, maxSp: Int, minSp: Int): TextView = t.apply {
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
     }
 
     private fun section(title: String) {
